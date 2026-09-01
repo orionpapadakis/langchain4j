@@ -16,7 +16,6 @@ import dev.langchain4j.model.output.FinishReason;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
-import org.beehive.gpullama3.model.format.ToolCallExtract;
 
 /**
  * GPULlama3 implementation of the langchain4j StreamingChatModel interface.
@@ -70,10 +69,11 @@ public class GPULlama3StreamingChatModel extends GPULlama3BaseModel implements S
 
             // Create streaming parser using the utility class
             GPULlama3ResponseParser.StreamingParser parser =
-                    GPULlama3ResponseParser.createStreamingParser(handler, getModel());
+                    GPULlama3ResponseParser.createStreamingParser(handler);
 
-            // Generate response with streaming callback
-            String rawResponse = modelResponse(chatRequest, parser::onToken);
+            // One ordered event per emitted completion token, carrying the id and the text it
+            // completed. The parser only needs the text; the ids are there for consumers that do.
+            String rawResponse = modelResponse(chatRequest, parser::onEvent).text();
 
             // Parse the complete response and send final result
             GPULlama3ResponseParser.ParsedResponse parsed = GPULlama3ResponseParser.parseResponse(rawResponse);
@@ -92,15 +92,16 @@ public class GPULlama3StreamingChatModel extends GPULlama3BaseModel implements S
     }
 
     private void completeToolAwareChat(ChatRequest chatRequest, StreamingChatResponseHandler handler) {
-        String rawResponse = modelResponse(chatRequest, null);
-        List<ToolCallExtract> toolCalls = chatFormat.extractAllToolCalls(rawResponse);
+        org.beehive.gpullama3.api.GenerationResult result = modelResponse(chatRequest, null);
+        String rawResponse = result.text();
+        List<org.beehive.gpullama3.api.ChatContent.ToolCall> toolCalls = result.toolCalls();
 
         if (!toolCalls.isEmpty()) {
             List<ToolExecutionRequest> toolExecutionRequests = new ArrayList<>();
             for (int index = 0; index < toolCalls.size(); index++) {
-                ToolCallExtract toolCall = toolCalls.get(index);
+                org.beehive.gpullama3.api.ChatContent.ToolCall toolCall = toolCalls.get(index);
                 ToolExecutionRequest request = ToolExecutionRequest.builder()
-                        .id(toolCall.id().orElseGet(GPULlama3StreamingChatModel::generateCallId))
+                        .id(toolCall.id())
                         .name(toolCall.name())
                         .arguments(normalizeJson(toolCall.argumentsJson()))
                         .build();

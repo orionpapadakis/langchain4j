@@ -13,7 +13,8 @@ import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.output.FinishReason;
 import java.nio.file.Path;
 import java.util.List;
-import org.beehive.gpullama3.model.format.ToolCallExtract;
+import org.beehive.gpullama3.api.ChatContent;
+import org.beehive.gpullama3.api.GenerationResult;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -64,16 +65,20 @@ public class GPULlama3ChatModel extends GPULlama3BaseModel implements ChatModel 
         ChatRequestValidationUtils.validate(parameters.responseFormat());
 
         try {
-            // Generate a raw response from the model
-            String rawResponse = modelResponse(chatRequest, null);
+            GenerationResult result = modelResponse(chatRequest, null);
+            String rawResponse = result.text();
             log.debug("Raw GPULlama3 response: {}", rawResponse);
 
-            List<ToolCallExtract> toolCalls = chatFormat.extractAllToolCalls(rawResponse);
+            // Tool calls come from the engine now. It reports them only when a valid call was
+            // extracted and generation ended through the format's tool-call termination path, so
+            // tool-shaped text that did not parse arrives here as ordinary text -- which is what it
+            // is.
+            List<ChatContent.ToolCall> toolCalls = result.toolCalls();
             log.debug("Extracted {} tool call(s)", toolCalls.size());
             if (!toolCalls.isEmpty()) {
                 List<ToolExecutionRequest> toolExecutionRequests = toolCalls.stream()
                         .map(toolCall -> ToolExecutionRequest.builder()
-                                .id(toolCall.id().orElseGet(GPULlama3ChatModel::generateCallId))
+                                .id(toolCall.id())
                                 .name(toolCall.name())
                                 .arguments(normalizeJson(toolCall.argumentsJson()))
                                 .build())

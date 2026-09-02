@@ -10,6 +10,7 @@ import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.gpullama3.GPULlama3ChatModel;
 import java.util.List;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,21 @@ class GPULlama3ChatModelIT extends AbstractChatModelIT {
                 .build();
     }
 
+    /**
+     * Closes the real model once, where it was created.
+     *
+     * <p>The parameterized cases never own it: {@link #models()} hands them a
+     * {@link SharedModelView}, which is not {@code AutoCloseable}, so JUnit's automatic argument
+     * closing has nothing to act on.
+     */
+    @AfterAll
+    public static void tearDown() {
+        if (model != null) {
+            model.close();
+            model = null;
+        }
+    }
+
     @Test
     void should_get_non_empty_response() {
         ChatRequest request = ChatRequest.builder()
@@ -45,7 +61,7 @@ class GPULlama3ChatModelIT extends AbstractChatModelIT {
 
     @Override
     protected List<ChatModel> modelsSupportingTools() {
-        return List.of(model);
+        return List.of(SharedModelView.of(model));
     }
 
     @Override
@@ -98,7 +114,10 @@ class GPULlama3ChatModelIT extends AbstractChatModelIT {
 
     @Override
     protected ChatResponseAndStreamingMetadata chat(ChatModel model, ChatRequest chatRequest) {
-        ChatResponse chatResponse = ((GPULlama3ChatModel) model).chat(chatRequest);
+        // The interface method, on whatever argument the suite supplied. Casting to the
+        // concrete class assumed the argument was the real model, which it is not once
+        // models() hands out a non-closeable view.
+        ChatResponse chatResponse = model.chat(chatRequest);
         return new ChatResponseAndStreamingMetadata(chatResponse, null);
     }
 
@@ -112,7 +131,7 @@ class GPULlama3ChatModelIT extends AbstractChatModelIT {
 
     @Override
     protected List<ChatModel> models() {
-        return List.of(model);
+        return List.of(SharedModelView.of(model));
     }
 
     @Override

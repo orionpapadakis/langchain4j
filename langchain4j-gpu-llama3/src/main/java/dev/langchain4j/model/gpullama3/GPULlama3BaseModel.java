@@ -183,6 +183,15 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
         return new org.beehive.gpullama3.api.ChatMessage(ChatRole.ASSISTANT, content);
     }
 
+    /**
+     * The tool specifications, in the engine's vocabulary.
+     *
+     * <p>The parameter schema is serialized exactly as this adapter serialized it before the
+     * migration — {@code JsonSchemaElementUtils.toMap} through {@code Json.toJson}, with a null
+     * description omitted rather than rendered as an empty string. A hand-written serializer was
+     * tried and is not worth the risk: what a model does with a tool definition is sensitive to its
+     * exact text, and this is the text that has been producing correct calls.
+     */
     private static List<ToolSpec> toEngineTools(List<ToolSpecification> tools) {
         List<ToolSpec> specs = new ArrayList<>(tools.size());
         for (ToolSpecification tool : tools) {

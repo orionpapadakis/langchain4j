@@ -14,6 +14,7 @@ import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
 import dev.langchain4j.model.gpullama3.GPULlama3StreamingChatModel;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -21,6 +22,39 @@ import org.mockito.InOrder;
 
 public class GPULlama3CStreamingChatModelIT extends AbstractStreamingChatModelIT {
     private static GPULlama3StreamingChatModel model;
+
+    /**
+     * Streaming requests in flight. The engine delivers callbacks on the calling thread of
+     * {@code chat(...)}, so this is normally zero by the time a case returns — but the suite is free
+     * to hand a request to another thread, and closing a model underneath a live generation is
+     * exactly the thing the engine refuses. Cleanup waits rather than assuming.
+     */
+    private static final java.util.concurrent.atomic.AtomicInteger IN_FLIGHT =
+            new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * Closes the real model once, where it was created, after every stream has finished.
+     *
+     * <p>The parameterized cases never own it: {@link #models()} hands them a
+     * {@link SharedModelView}, which is not {@code AutoCloseable}, so JUnit's automatic argument
+     * closing has nothing to act on.
+     */
+    @AfterAll
+    public static void tearDown() throws InterruptedException {
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(30);
+        while (IN_FLIGHT.get() > 0 && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        if (IN_FLIGHT.get() > 0) {
+            throw new IllegalStateException(IN_FLIGHT.get() + " streaming request(s) still in"
+                    + " flight; closing the model under a live generation would be the defect this"
+                    + " wait exists to avoid");
+        }
+        if (model != null) {
+            model.close();
+            model = null;
+        }
+    }
 
     @BeforeAll
     public static void setup() {
@@ -174,7 +208,7 @@ public class GPULlama3CStreamingChatModelIT extends AbstractStreamingChatModelIT
 
     @Override
     protected List<StreamingChatModel> models() {
-        return List.of(model);
+        return List.of(SharedModelView.of(model, IN_FLIGHT));
     }
 
     @Override

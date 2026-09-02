@@ -1,24 +1,14 @@
 package dev.langchain4j.model.gpullama3;
 
 import dev.langchain4j.agent.tool.ToolSpecification;
-import dev.langchain4j.data.message.AiMessage;
-import dev.langchain4j.data.message.ChatMessage;
-import dev.langchain4j.data.message.SystemMessage;
-import dev.langchain4j.data.message.ToolExecutionResultMessage;
-import dev.langchain4j.data.message.UserMessage;
 import dev.langchain4j.internal.Json;
-import dev.langchain4j.internal.JsonSchemaElementUtils;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
-import org.beehive.gpullama3.api.ChatContent;
-import org.beehive.gpullama3.api.ChatRole;
 import org.beehive.gpullama3.api.GenerationEvent;
 import org.beehive.gpullama3.api.GenerationRequest;
 import org.beehive.gpullama3.api.GenerationResult;
@@ -109,7 +99,7 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
         List<ToolSpecification> tools = request.toolSpecifications();
 
         GenerationRequest.Builder builder = GenerationRequest.builder()
-                .messages(toEngineMessages(request.messages()))
+                .messages(GPULlama3Conversions.toEngineMessages(request.messages()))
                 .maxNewTokens(maxTokens)
                 .temperature(temperature.floatValue())
                 .topP(topP.floatValue());
@@ -117,7 +107,7 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
             builder.seed(seed);
         }
         if (!tools.isEmpty()) {
-            builder.tools(toEngineTools(tools));
+            builder.tools(GPULlama3Conversions.toEngineTools(tools));
         }
         if (onEvent != null) {
             builder.onEvent(onEvent);
@@ -133,103 +123,12 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
         return session;
     }
 
-    /**
-     * The conversation, in the engine's vocabulary.
-     *
-     * <p>A straight translation. What used to live here — where tool JSON goes, which stop-token
-     * set applies, how a family opens a turn — is the engine's, and this class no longer has an
-     * opinion about any of it.
-     */
-    private static List<org.beehive.gpullama3.api.ChatMessage> toEngineMessages(
-            List<ChatMessage> messages) {
-        List<org.beehive.gpullama3.api.ChatMessage> converted = new ArrayList<>(messages.size());
-        for (ChatMessage message : messages) {
-            if (message instanceof UserMessage user) {
-                converted.add(org.beehive.gpullama3.api.ChatMessage.of(
-                        ChatRole.USER, user.singleText()));
-            } else if (message instanceof SystemMessage system) {
-                converted.add(org.beehive.gpullama3.api.ChatMessage.of(
-                        ChatRole.SYSTEM, system.text()));
-            } else if (message instanceof AiMessage ai) {
-                converted.add(toAssistantMessage(ai));
-            } else if (message instanceof ToolExecutionResultMessage toolResult) {
-                converted.add(new org.beehive.gpullama3.api.ChatMessage(
-                        ChatRole.TOOL,
-                        List.of(new ChatContent.ToolResult(
-                                toolResult.id() == null ? generateCallId() : toolResult.id(),
-                                toolResult.toolName(),
-                                unwrapToolResult(toolResult.text())))));
-            }
-        }
-        return converted;
-    }
-
-    private static org.beehive.gpullama3.api.ChatMessage toAssistantMessage(AiMessage ai) {
-        List<ChatContent> content = new ArrayList<>();
-        if (ai.text() != null && !ai.text().isEmpty()) {
-            content.add(new ChatContent.Text(ai.text()));
-        }
-        if (ai.hasToolExecutionRequests()) {
-            ai.toolExecutionRequests().forEach(tool -> content.add(new ChatContent.ToolCall(
-                    tool.id() == null ? generateCallId() : tool.id(),
-                    tool.name(),
-                    tool.arguments() == null ? "{}" : tool.arguments())));
-        }
-        if (content.isEmpty()) {
-            // An assistant turn with neither text nor calls still has to say something to the
-            // template; an empty string is what it used to encode to.
-            content.add(new ChatContent.Text(""));
-        }
-        return new org.beehive.gpullama3.api.ChatMessage(ChatRole.ASSISTANT, content);
-    }
-
-    /**
-     * The tool specifications, in the engine's vocabulary.
-     *
-     * <p>The parameter schema is serialized exactly as this adapter serialized it before the
-     * migration — {@code JsonSchemaElementUtils.toMap} through {@code Json.toJson}, with a null
-     * description omitted rather than rendered as an empty string. A hand-written serializer was
-     * tried and is not worth the risk: what a model does with a tool definition is sensitive to its
-     * exact text, and this is the text that has been producing correct calls.
-     */
-    private static List<ToolSpec> toEngineTools(List<ToolSpecification> tools) {
-        List<ToolSpec> specs = new ArrayList<>(tools.size());
-        for (ToolSpecification tool : tools) {
-            Map<String, Object> parameters = tool.parameters() == null
-                    ? Map.of("type", "object", "properties", Map.of())
-                    : JsonSchemaElementUtils.toMap(tool.parameters());
-            specs.add(new ToolSpec(
-                    tool.name(),
-                    tool.description() == null ? "" : tool.description(),
-                    Json.toJson(parameters)));
-        }
-        return specs;
-    }
-
-    private static String unwrapToolResult(String text) {
-        if (text == null) {
-            return "";
-        }
-        if (text.startsWith("\"")) {
-            try {
-                return Json.fromJson(text, String.class);
-            } catch (RuntimeException ignored) {
-                // The result is not a JSON string literal; pass it through unchanged.
-            }
-        }
-        return text;
-    }
-
     protected static String generateCallId() {
-        return "call_" + Long.toUnsignedString(ThreadLocalRandom.current().nextLong(), 36);
+        return GPULlama3Conversions.generateCallId();
     }
 
     protected static String normalizeJson(String json) {
-        try {
-            return Json.toJson(Json.fromJson(json, Object.class));
-        } catch (RuntimeException ignored) {
-            return json;
-        }
+        return GPULlama3Conversions.normalizeJson(json);
     }
 
     /**

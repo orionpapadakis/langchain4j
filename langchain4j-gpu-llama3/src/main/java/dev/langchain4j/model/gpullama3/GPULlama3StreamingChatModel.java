@@ -97,23 +97,19 @@ public class GPULlama3StreamingChatModel extends GPULlama3BaseModel implements S
         List<org.beehive.gpullama3.api.ChatContent.ToolCall> toolCalls = result.toolCalls();
 
         if (!toolCalls.isEmpty()) {
-            List<ToolExecutionRequest> toolExecutionRequests = new ArrayList<>();
-            for (int index = 0; index < toolCalls.size(); index++) {
-                org.beehive.gpullama3.api.ChatContent.ToolCall toolCall = toolCalls.get(index);
-                ToolExecutionRequest request = ToolExecutionRequest.builder()
-                        .id(toolCall.id())
-                        .name(toolCall.name())
-                        .arguments(normalizeJson(toolCall.argumentsJson()))
-                        .build();
-                toolExecutionRequests.add(request);
-                handler.onCompleteToolCall(new CompleteToolCall(index, request));
+            List<ToolExecutionRequest> toolExecutionRequests =
+                    GPULlama3Conversions.toToolExecutionRequests(toolCalls);
+            for (int index = 0; index < toolExecutionRequests.size(); index++) {
+                handler.onCompleteToolCall(new CompleteToolCall(index,
+                        toolExecutionRequests.get(index)));
             }
 
             handler.onCompleteResponse(ChatResponse.builder()
                     .aiMessage(AiMessage.builder()
                             .toolExecutionRequests(toolExecutionRequests)
                             .build())
-                    .finishReason(FinishReason.TOOL_EXECUTION)
+                    .finishReason(GPULlama3Conversions.toLangChain4jFinishReason(
+                            result.finishReason()))
                     .build());
             return;
         }

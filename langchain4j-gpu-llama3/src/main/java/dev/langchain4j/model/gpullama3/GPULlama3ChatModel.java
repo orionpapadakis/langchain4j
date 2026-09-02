@@ -75,19 +75,26 @@ public class GPULlama3ChatModel extends GPULlama3BaseModel implements ChatModel 
             // is.
             List<ChatContent.ToolCall> toolCalls = result.toolCalls();
             log.debug("Extracted {} tool call(s)", toolCalls.size());
+            if (log.isInfoEnabled()) {
+                // Enough to compare a run against the pre-migration adapter without a debugger:
+                // what the model said, how generation ended, and what was extracted from it.
+                log.info("[CMP] endedVia={} rawLen={} raw={}", result.finishReason(),
+                        rawResponse.length(), rawResponse.replace("\n", "\\n"));
+                log.info("[CMP] toolCallCount={}", toolCalls.size());
+                for (ChatContent.ToolCall call : toolCalls) {
+                    log.info("[CMP] toolCall name={} id={} args={}",
+                            call.name(), call.id(), call.argumentsJson());
+                }
+            }
             if (!toolCalls.isEmpty()) {
-                List<ToolExecutionRequest> toolExecutionRequests = toolCalls.stream()
-                        .map(toolCall -> ToolExecutionRequest.builder()
-                                .id(toolCall.id())
-                                .name(toolCall.name())
-                                .arguments(normalizeJson(toolCall.argumentsJson()))
-                                .build())
-                        .toList();
+                List<ToolExecutionRequest> toolExecutionRequests =
+                        GPULlama3Conversions.toToolExecutionRequests(toolCalls);
                 return ChatResponse.builder()
                         .aiMessage(AiMessage.builder()
                                 .toolExecutionRequests(toolExecutionRequests)
                                 .build())
-                        .finishReason(FinishReason.TOOL_EXECUTION)
+                        .finishReason(GPULlama3Conversions.toLangChain4jFinishReason(
+                                result.finishReason()))
                         .build();
             }
 

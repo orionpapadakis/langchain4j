@@ -1,13 +1,10 @@
 package dev.langchain4j.model.gpullama3;
 
 import dev.langchain4j.agent.tool.ToolSpecification;
-import dev.langchain4j.internal.Json;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
 import org.beehive.gpullama3.api.GenerationEvent;
 import org.beehive.gpullama3.api.GenerationRequest;
@@ -17,7 +14,6 @@ import org.beehive.gpullama3.api.LocalModel;
 import org.beehive.gpullama3.api.LocalModels;
 import org.beehive.gpullama3.api.ModelOptions;
 import org.beehive.gpullama3.api.TextGenerationModel;
-import org.beehive.gpullama3.api.ToolSpec;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -58,12 +54,23 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
      * the session reuses the encoded prefix when one request extends the last.
      */
     private GenerationSession session;
+
     private Integer maxTokens;
     private Double temperature;
     private Double topP;
     private Integer seed;
     private boolean closed = false;
 
+    /**
+     * Loads the engine model this instance generates through.
+     *
+     * @param modelPath the GGUF file
+     * @param temperature sampling temperature
+     * @param topP nucleus sampling parameter
+     * @param seed sampling seed
+     * @param maxTokens the context length, and the default generation budget
+     * @param onGPU whether to run on an accelerator; the backend follows the installed SDK
+     */
     public void init(Path modelPath, Double temperature, Double topP, Integer seed, Integer maxTokens, Boolean onGPU) {
         this.maxTokens = maxTokens;
         this.temperature = temperature;
@@ -74,8 +81,10 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
         // than a fallback. Anything non-CPU means the accelerator path.
         ModelOptions options = ModelOptions.builder()
                 .contextLength(maxTokens)
-                .backend(onGPU ? org.beehive.gpullama3.runtime.backend.BackendId.CUDA
-                        : org.beehive.gpullama3.runtime.backend.BackendId.CPU)
+                .backend(
+                        onGPU
+                                ? org.beehive.gpullama3.runtime.backend.BackendId.CUDA
+                                : org.beehive.gpullama3.runtime.backend.BackendId.CPU)
                 .build();
         try {
             this.model = LocalModels.load(modelPath, options);
@@ -84,6 +93,11 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
         }
     }
 
+    /**
+     * The loaded engine model.
+     *
+     * @return the model, or {@code null} before {@link #init} has run
+     */
     public LocalModel getModel() {
         return model;
     }
@@ -92,6 +106,7 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
      * Generates a chat response.
      *
      * @param request the request, whose messages are the whole conversation
+     * @return the engine's result for this request
      * @param onEvent receives one ordered event per emitted completion token — its id and the text
      *                it completed — or {@code null} for a non-streaming call
      */
@@ -113,7 +128,13 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
             builder.onEvent(onEvent);
         }
 
-        return session().generate(builder.build());
+        GenerationSession session = session();
+        // LangChain4j's ChatModel is stateless: the caller owns the conversation and sends the
+        // whole of it on every request. The session retains its own history too, so without this
+        // each request would append the whole conversation again to the previous one and the
+        // context would grow without bound across calls.
+        session.reset();
+        return session.generate(builder.build());
     }
 
     private synchronized GenerationSession session() {
@@ -123,10 +144,21 @@ abstract class GPULlama3BaseModel implements AutoCloseable {
         return session;
     }
 
+    /**
+     * A fresh identifier for a tool call the model requested.
+     *
+     * @return the identifier
+     */
     protected static String generateCallId() {
         return GPULlama3Conversions.generateCallId();
     }
 
+    /**
+     * Normalizes tool-call argument JSON so equivalent spellings compare equal.
+     *
+     * @param json the arguments as the model emitted them
+     * @return the normalized form
+     */
     protected static String normalizeJson(String json) {
         return GPULlama3Conversions.normalizeJson(json);
     }

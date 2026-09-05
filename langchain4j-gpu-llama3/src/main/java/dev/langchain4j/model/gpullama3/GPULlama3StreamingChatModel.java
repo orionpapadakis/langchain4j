@@ -12,9 +12,7 @@ import dev.langchain4j.model.chat.request.ChatRequestParameters;
 import dev.langchain4j.model.chat.response.ChatResponse;
 import dev.langchain4j.model.chat.response.CompleteToolCall;
 import dev.langchain4j.model.chat.response.StreamingChatResponseHandler;
-import dev.langchain4j.model.output.FinishReason;
 import java.nio.file.Path;
-import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -68,8 +66,7 @@ public class GPULlama3StreamingChatModel extends GPULlama3BaseModel implements S
             }
 
             // Create streaming parser using the utility class
-            GPULlama3ResponseParser.StreamingParser parser =
-                    GPULlama3ResponseParser.createStreamingParser(handler);
+            GPULlama3ResponseParser.StreamingParser parser = GPULlama3ResponseParser.createStreamingParser(handler);
 
             // One ordered event per emitted completion token, carrying the id and the text it
             // completed. The parser only needs the text; the ids are there for consumers that do.
@@ -97,19 +94,16 @@ public class GPULlama3StreamingChatModel extends GPULlama3BaseModel implements S
         List<org.beehive.gpullama3.api.ChatContent.ToolCall> toolCalls = result.toolCalls();
 
         if (!toolCalls.isEmpty()) {
-            List<ToolExecutionRequest> toolExecutionRequests =
-                    GPULlama3Conversions.toToolExecutionRequests(toolCalls);
+            List<ToolExecutionRequest> toolExecutionRequests = GPULlama3Conversions.toToolExecutionRequests(toolCalls);
             for (int index = 0; index < toolExecutionRequests.size(); index++) {
-                handler.onCompleteToolCall(new CompleteToolCall(index,
-                        toolExecutionRequests.get(index)));
+                handler.onCompleteToolCall(new CompleteToolCall(index, toolExecutionRequests.get(index)));
             }
 
             handler.onCompleteResponse(ChatResponse.builder()
                     .aiMessage(AiMessage.builder()
                             .toolExecutionRequests(toolExecutionRequests)
                             .build())
-                    .finishReason(GPULlama3Conversions.toLangChain4jFinishReason(
-                            result.finishReason()))
+                    .finishReason(GPULlama3Conversions.toLangChain4jFinishReason(result.finishReason()))
                     .build());
             return;
         }
@@ -125,49 +119,97 @@ public class GPULlama3StreamingChatModel extends GPULlama3BaseModel implements S
                 .build());
     }
 
+    /** Collects the model path and sampling parameters before the engine is loaded. */
     public static class Builder {
 
+        /** The GGUF file to load. */
         protected Path modelPath;
+        /** Sampling temperature. */
         protected Double temperature;
+        /** Nucleus sampling parameter. */
         protected Double topP;
+        /** Sampling seed. */
         protected Integer seed;
+        /** Context length, and the default generation budget. */
         protected Integer maxTokens;
+        /** Whether to run on an accelerator; the backend follows the installed TornadoVM SDK. */
         protected Boolean onGPU;
 
         public Builder() {
             // This is public so it can be extended
         }
 
+        /**
+         * The GGUF file to load.
+         *
+         * @param modelPath the value to use
+         * @return this builder
+         */
         public Builder modelPath(Path modelPath) {
             this.modelPath = modelPath;
             return this;
         }
 
+        /**
+         * Whether to run on an accelerator; the backend follows the installed TornadoVM SDK.
+         *
+         * @param onGPU the value to use
+         * @return this builder
+         */
         public Builder onGPU(Boolean onGPU) {
             this.onGPU = onGPU;
             return this;
         }
 
+        /**
+         * Sampling temperature.
+         *
+         * @param temperature the value to use
+         * @return this builder
+         */
         public Builder temperature(Double temperature) {
             this.temperature = temperature;
             return this;
         }
 
+        /**
+         * Nucleus sampling parameter.
+         *
+         * @param topP the value to use
+         * @return this builder
+         */
         public Builder topP(Double topP) {
             this.topP = topP;
             return this;
         }
 
+        /**
+         * Context length, and the default generation budget.
+         *
+         * @param maxTokens the value to use
+         * @return this builder
+         */
         public Builder maxTokens(Integer maxTokens) {
             this.maxTokens = maxTokens;
             return this;
         }
 
+        /**
+         * Sampling seed.
+         *
+         * @param seed the value to use
+         * @return this builder
+         */
         public Builder seed(Integer seed) {
             this.seed = seed;
             return this;
         }
 
+        /**
+         * Builds the model, loading the engine.
+         *
+         * @return the configured model
+         */
         public GPULlama3StreamingChatModel build() {
             return new GPULlama3StreamingChatModel(this);
         }

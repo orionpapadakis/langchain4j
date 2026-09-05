@@ -58,10 +58,8 @@ class GPULlama3ConversionsTest {
                 new ChatContent.ToolCall("call-2", "getTemperature", "{\"city\":\"Munich\"}")));
 
         assertThat(requests).hasSize(2);
-        assertThat(requests).extracting(ToolExecutionRequest::id)
-                .containsExactly("call-1", "call-2");
-        assertThat(requests).extracting(ToolExecutionRequest::name)
-                .containsExactly("getTime", "getTemperature");
+        assertThat(requests).extracting(ToolExecutionRequest::id).containsExactly("call-1", "call-2");
+        assertThat(requests).extracting(ToolExecutionRequest::name).containsExactly("getTime", "getTemperature");
     }
 
     @Test
@@ -73,11 +71,11 @@ class GPULlama3ConversionsTest {
 
     @Test
     void userAndSystemTurnsMapToTheirRoles() {
-        List<org.beehive.gpullama3.api.ChatMessage> converted =
-                GPULlama3Conversions.toEngineMessages(List.of(
-                        SystemMessage.from("be brief"), UserMessage.from("hello")));
+        List<org.beehive.gpullama3.api.ChatMessage> converted = GPULlama3Conversions.toEngineMessages(
+                List.of(SystemMessage.from("be brief"), UserMessage.from("hello")));
 
-        assertThat(converted).extracting(org.beehive.gpullama3.api.ChatMessage::role)
+        assertThat(converted)
+                .extracting(org.beehive.gpullama3.api.ChatMessage::role)
                 .containsExactly(ChatRole.SYSTEM, ChatRole.USER);
     }
 
@@ -85,18 +83,19 @@ class GPULlama3ConversionsTest {
     void anAssistantTurnWithToolCallsCarriesThemAsToolCallContent() {
         AiMessage ai = AiMessage.builder()
                 .toolExecutionRequests(List.of(ToolExecutionRequest.builder()
-                        .id("call-1").name("getWeather").arguments("{\"city\":\"Munich\"}").build()))
+                        .id("call-1")
+                        .name("getWeather")
+                        .arguments("{\"city\":\"Munich\"}")
+                        .build()))
                 .build();
 
-        org.beehive.gpullama3.api.ChatMessage converted =
-                GPULlama3Conversions.toAssistantMessage(ai);
+        org.beehive.gpullama3.api.ChatMessage converted = GPULlama3Conversions.toAssistantMessage(ai);
 
         assertThat(converted.role()).isEqualTo(ChatRole.ASSISTANT);
-        assertThat(converted.content()).singleElement()
-                .isInstanceOfSatisfying(ChatContent.ToolCall.class, call -> {
-                    assertThat(call.id()).isEqualTo("call-1");
-                    assertThat(call.name()).isEqualTo("getWeather");
-                });
+        assertThat(converted.content()).singleElement().isInstanceOfSatisfying(ChatContent.ToolCall.class, call -> {
+            assertThat(call.id()).isEqualTo("call-1");
+            assertThat(call.name()).isEqualTo("getWeather");
+        });
     }
 
     @Test
@@ -104,7 +103,10 @@ class GPULlama3ConversionsTest {
         AiMessage ai = AiMessage.builder()
                 .text("Let me check.")
                 .toolExecutionRequests(List.of(ToolExecutionRequest.builder()
-                        .id("call-1").name("getWeather").arguments("{}").build()))
+                        .id("call-1")
+                        .name("getWeather")
+                        .arguments("{}")
+                        .build()))
                 .build();
 
         assertThat(GPULlama3Conversions.toAssistantMessage(ai).content())
@@ -117,19 +119,22 @@ class GPULlama3ConversionsTest {
     void anEmptyAssistantTurnStillEncodesSomething() {
         // The façade rejects an empty turn; an assistant turn with neither text nor calls used to
         // encode as an empty string, and still must.
-        assertThat(GPULlama3Conversions.toAssistantMessage(AiMessage.builder().text("").build())
-                .content()).singleElement().isInstanceOf(ChatContent.Text.class);
+        assertThat(GPULlama3Conversions.toAssistantMessage(
+                                AiMessage.builder().text("").build())
+                        .content())
+                .singleElement()
+                .isInstanceOf(ChatContent.Text.class);
     }
 
     @Test
     void aToolResultMapsBackWithItsIdAndName() {
-        List<org.beehive.gpullama3.api.ChatMessage> converted =
-                GPULlama3Conversions.toEngineMessages(List.of(
-                        ToolExecutionResultMessage.from("call-1", "getWeather", "sunny")));
+        List<org.beehive.gpullama3.api.ChatMessage> converted = GPULlama3Conversions.toEngineMessages(
+                List.of(ToolExecutionResultMessage.from("call-1", "getWeather", "sunny")));
 
         assertThat(converted).singleElement().satisfies(message -> {
             assertThat(message.role()).isEqualTo(ChatRole.TOOL);
-            assertThat(message.content()).singleElement()
+            assertThat(message.content())
+                    .singleElement()
                     .isInstanceOfSatisfying(ChatContent.ToolResult.class, result -> {
                         assertThat(result.id()).isEqualTo("call-1");
                         assertThat(result.name()).isEqualTo("getWeather");
@@ -153,8 +158,10 @@ class GPULlama3ConversionsTest {
     @Test
     void aMissingIdIsGeneratedRatherThanRejected() {
         AiMessage ai = AiMessage.builder()
-                .toolExecutionRequests(List.of(
-                        ToolExecutionRequest.builder().name("getWeather").arguments("{}").build()))
+                .toolExecutionRequests(List.of(ToolExecutionRequest.builder()
+                        .name("getWeather")
+                        .arguments("{}")
+                        .build()))
                 .build();
 
         ChatContent.ToolCall call = (ChatContent.ToolCall)
@@ -174,10 +181,10 @@ class GPULlama3ConversionsTest {
                 AiMessage.builder().toolExecutionRequests(List.of(asked)).build(),
                 ToolExecutionResultMessage.from(asked.id(), asked.name(), "sunny"));
 
-        List<org.beehive.gpullama3.api.ChatMessage> converted =
-                GPULlama3Conversions.toEngineMessages(conversation);
+        List<org.beehive.gpullama3.api.ChatMessage> converted = GPULlama3Conversions.toEngineMessages(conversation);
 
-        assertThat(converted).extracting(org.beehive.gpullama3.api.ChatMessage::role)
+        assertThat(converted)
+                .extracting(org.beehive.gpullama3.api.ChatMessage::role)
                 .containsExactly(ChatRole.USER, ChatRole.ASSISTANT, ChatRole.TOOL);
         String calledId = ((ChatContent.ToolCall) converted.get(1).content().get(0)).id();
         String answeredId = ((ChatContent.ToolResult) converted.get(2).content().get(0)).id();
@@ -190,8 +197,7 @@ class GPULlama3ConversionsTest {
 
     @Test
     void aToolCallReasonBecomesToolExecution() {
-        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(
-                org.beehive.gpullama3.api.FinishReason.TOOL_CALL))
+        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(org.beehive.gpullama3.api.FinishReason.TOOL_CALL))
                 .isEqualTo(dev.langchain4j.model.output.FinishReason.TOOL_EXECUTION);
     }
 
@@ -199,25 +205,20 @@ class GPULlama3ConversionsTest {
     void everyOtherReasonMapsWithoutInventingAToolExecution() {
         // The rule that keeps TOOL_EXECUTION meaningful: a response that ran out of budget
         // mid-call is LENGTH, even if something parseable came back, because that is what happened.
-        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(
-                org.beehive.gpullama3.api.FinishReason.MAX_TOKENS))
+        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(org.beehive.gpullama3.api.FinishReason.MAX_TOKENS))
                 .isEqualTo(dev.langchain4j.model.output.FinishReason.LENGTH);
-        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(
-                org.beehive.gpullama3.api.FinishReason.CONTEXT_FULL))
+        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(org.beehive.gpullama3.api.FinishReason.CONTEXT_FULL))
                 .isEqualTo(dev.langchain4j.model.output.FinishReason.LENGTH);
-        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(
-                org.beehive.gpullama3.api.FinishReason.STOP_TOKEN))
+        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(org.beehive.gpullama3.api.FinishReason.STOP_TOKEN))
                 .isEqualTo(dev.langchain4j.model.output.FinishReason.STOP);
-        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(
-                org.beehive.gpullama3.api.FinishReason.STOP_SEQUENCE))
+        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(org.beehive.gpullama3.api.FinishReason.STOP_SEQUENCE))
                 .isEqualTo(dev.langchain4j.model.output.FinishReason.STOP);
     }
 
     @Test
     void everyEngineStopReasonIsMapped() {
         // A new engine reason must not fall through to a default that quietly means STOP.
-        for (org.beehive.gpullama3.api.FinishReason reason
-                : org.beehive.gpullama3.api.FinishReason.values()) {
+        for (org.beehive.gpullama3.api.FinishReason reason : org.beehive.gpullama3.api.FinishReason.values()) {
             assertThat(GPULlama3Conversions.toLangChain4jFinishReason(reason)).isNotNull();
         }
     }
@@ -233,10 +234,8 @@ class GPULlama3ConversionsTest {
                 new ChatContent.ToolCall("call-1", "getTime", "{\"country\":\"France\"}"),
                 new ChatContent.ToolCall("call-2", "getTemperature", "{\"city\":\"Munich\"}"));
 
-        List<ToolExecutionRequest> synchronousPath =
-                GPULlama3Conversions.toToolExecutionRequests(calls);
-        List<ToolExecutionRequest> streamingPath =
-                GPULlama3Conversions.toToolExecutionRequests(calls);
+        List<ToolExecutionRequest> synchronousPath = GPULlama3Conversions.toToolExecutionRequests(calls);
+        List<ToolExecutionRequest> streamingPath = GPULlama3Conversions.toToolExecutionRequests(calls);
 
         assertThat(streamingPath).isEqualTo(synchronousPath);
         // The streaming path also reports each call by index; the indices must address this list.
@@ -249,8 +248,7 @@ class GPULlama3ConversionsTest {
     @Test
     void noValidCallMeansNoRequestsAndNoToolExecution() {
         assertThat(GPULlama3Conversions.toToolExecutionRequests(List.of())).isEmpty();
-        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(
-                org.beehive.gpullama3.api.FinishReason.STOP_TOKEN))
+        assertThat(GPULlama3Conversions.toLangChain4jFinishReason(org.beehive.gpullama3.api.FinishReason.STOP_TOKEN))
                 .isNotEqualTo(dev.langchain4j.model.output.FinishReason.TOOL_EXECUTION);
     }
 
@@ -258,8 +256,10 @@ class GPULlama3ConversionsTest {
 
     @Test
     void aToolSpecificationCarriesItsNameDescriptionAndSchema() {
-        List<ToolSpec> specs = GPULlama3Conversions.toEngineTools(List.of(
-                ToolSpecification.builder().name("getWeather").description("the weather").build()));
+        List<ToolSpec> specs = GPULlama3Conversions.toEngineTools(List.of(ToolSpecification.builder()
+                .name("getWeather")
+                .description("the weather")
+                .build()));
 
         assertThat(specs).singleElement().satisfies(spec -> {
             assertThat(spec.name()).isEqualTo("getWeather");
@@ -271,14 +271,15 @@ class GPULlama3ConversionsTest {
     @Test
     void aToolWithNoDescriptionGetsAnEmptyOneRatherThanNull() {
         // The façade rejects a null description; the schema string must survive either way.
-        assertThat(GPULlama3Conversions.toEngineTools(List.of(
-                        ToolSpecification.builder().name("t").build()))
-                .get(0).description()).isEmpty();
+        assertThat(GPULlama3Conversions.toEngineTools(
+                                List.of(ToolSpecification.builder().name("t").build()))
+                        .get(0)
+                        .description())
+                .isEmpty();
     }
 
     @Test
     void aBlankToolNameIsRejectedByTheFacadeRatherThanSentOn() {
-        assertThatThrownBy(() -> new ToolSpec(" ", "", "{}"))
-                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new ToolSpec(" ", "", "{}")).isInstanceOf(IllegalArgumentException.class);
     }
 }

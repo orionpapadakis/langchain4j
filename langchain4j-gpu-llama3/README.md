@@ -134,34 +134,51 @@ The tests require proper GPULlama3.java and TornadoVM configuration.
 
 Before running tests, ensure you have:
 
-* GPULlama3.java properly configured and installed
-* TornadoVM 5.2.0 for JDK 21 or 25, selected with SDKMAN. For example, for CUDA:
-  `sdk use tornadovm 5.2.0-jdk21-cuda` or
-  `sdk use tornadovm 5.2.0-jdk25-cuda`. Select the corresponding SDKMAN
-  distribution for another backend.
-* JDK 21 or 25 installed, matching the selected TornadoVM distribution
-* TORNADOVM_HOME environment variable set to your TornadoVM installation path
-* `MODEL` set to the path of a compatible GGUF model file
+* GPULlama3.java installed, matching the JDK you will run the tests with
+* TornadoVM 6.0.0, built or installed for the same JDK line and for the backend you intend
+  to use. TornadoVM 6.0.0 publishes two lines: `jdk21`, and `jdk22plus` for everything from
+  JDK 22 up (which is what a JDK 25 run needs)
+* JDK 21 or 25, matching the TornadoVM line
+* `TORNADOVM_HOME` set to the SDK directory
+* `MODEL` set to a compatible GGUF file
 
-The active JDK selects GPULlama3 `1.0.0-jdk21` or `1.0.0-jdk25`. Both use
-release-specific Java preview features. The Maven build enables preview features
-for compilation and Javadoc, and the TornadoVM launcher enables them at runtime.
-The selected TornadoVM distribution must match both the JDK and installed
-backend runtime; for example, the CUDA distribution requires its matching CUDA
-native libraries.
+The active JDK selects `gpu-llama3:1.0.0-jdk21` or `gpu-llama3:1.0.0-jdk25`; the module's
+`jdk21`/`jdk25` profiles do that, so there is no flag to pass. Only the JDK 21 artifact
+carries preview class files (`java.lang.foreign` was preview on 21 and final from 22), and
+the TornadoVM launcher supplies the runtime flag for it. The TornadoVM distribution must
+match both the JDK line and the installed backend runtime.
 
 ### Running Tests
 To run the integration tests with TornadoVM GPU acceleration:
 
 ```bash
-sdk use java 21.0.2-open
-sdk use tornadovm 5.2.0-jdk21-cuda
+export JAVA_HOME=/path/to/jdk-21
+export TORNADOVM_HOME=/path/to/tornadovm-6.0.0-cuda
+export PATH="$JAVA_HOME/bin:$TORNADOVM_HOME/bin:$PATH"
 export MODEL=/path/to/model.gguf
 ../mvnw -P run-tests
 ```
 
-For JDK 25, select `java 25.0.2-open` and
-`tornadovm 5.2.0-jdk25-cuda` instead.
+For JDK 25, point `JAVA_HOME` at a JDK 25 and `TORNADOVM_HOME` at an SDK built with
+`make jdk22plus BACKEND=<backend>`.
+
+### What the inherited suite can and cannot show
+
+The suite inherits LangChain4j's shared model contract tests, so several of them assert
+model *behaviour* rather than adapter correctness, and which ones pass depends on the
+fixture:
+
+| Fixture | Result |
+| --- | --- |
+| `Qwen3-0.6B-f16` | 15/19 — tool calling passes; `should_respect_multiple_messages` fails |
+| `Llama-3.2-3B-Instruct-Q8_0` | 11/19 — `should_respect_multiple_messages` passes; the six tool tests fail |
+
+Neither failure is an adapter defect. The engine receives and encodes the whole
+conversation — the 0.6B model's own reasoning trace repeats the earlier turn and then
+declines to answer — and tool transport is covered deterministically by
+`GPULlama3ConversionsTest` independently of whether a given fixture emits well-formed
+calls. Report the fixture alongside the counts; do not describe the inherited suite as
+green.
 
 ## Notes:
 

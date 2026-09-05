@@ -30,8 +30,7 @@ import org.beehive.gpullama3.api.ToolSpec;
  */
 final class GPULlama3Conversions {
 
-    private GPULlama3Conversions() {
-    }
+    private GPULlama3Conversions() {}
 
     /**
      * The conversation, in the engine's vocabulary.
@@ -44,11 +43,9 @@ final class GPULlama3Conversions {
         List<org.beehive.gpullama3.api.ChatMessage> converted = new ArrayList<>(messages.size());
         for (ChatMessage message : messages) {
             if (message instanceof UserMessage user) {
-                converted.add(org.beehive.gpullama3.api.ChatMessage.of(
-                        ChatRole.USER, user.singleText()));
+                converted.add(org.beehive.gpullama3.api.ChatMessage.of(ChatRole.USER, user.singleText()));
             } else if (message instanceof SystemMessage system) {
-                converted.add(org.beehive.gpullama3.api.ChatMessage.of(
-                        ChatRole.SYSTEM, system.text()));
+                converted.add(org.beehive.gpullama3.api.ChatMessage.of(ChatRole.SYSTEM, system.text()));
             } else if (message instanceof AiMessage ai) {
                 converted.add(toAssistantMessage(ai));
             } else if (message instanceof ToolExecutionResultMessage toolResult) {
@@ -73,8 +70,7 @@ final class GPULlama3Conversions {
                 content.add(new ChatContent.ToolCall(
                         blankToGenerated(tool.id()),
                         tool.name(),
-                        tool.arguments() == null || tool.arguments().isBlank()
-                                ? "{}" : tool.arguments()));
+                        tool.arguments() == null || tool.arguments().isBlank() ? "{}" : tool.arguments()));
             }
         }
         if (content.isEmpty()) {
@@ -100,9 +96,7 @@ final class GPULlama3Conversions {
                     ? Map.of("type", "object", "properties", Map.of())
                     : JsonSchemaElementUtils.toMap(tool.parameters());
             specs.add(new ToolSpec(
-                    tool.name(),
-                    tool.description() == null ? "" : tool.description(),
-                    Json.toJson(parameters)));
+                    tool.name(), tool.description() == null ? "" : tool.description(), Json.toJson(parameters)));
         }
         return specs;
     }

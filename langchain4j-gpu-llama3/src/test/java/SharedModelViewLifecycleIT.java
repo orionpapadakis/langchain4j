@@ -61,7 +61,7 @@ class SharedModelViewLifecycleIT {
     @Order(2)
     void repeatedInvocationsReuseTheOneUnderlyingModel() {
         for (int invocation = 1; invocation <= 3; invocation++) {
-            ChatModel supplied = SharedModelView.of(model());     // a fresh view each time
+            ChatModel supplied = SharedModelView.of(model()); // a fresh view each time
             ChatResponse response = supplied.chat(ask("Say the word 'ready'."));
             assertThat(response.aiMessage().text())
                     .as("invocation %d must still work; a closed model would throw here", invocation)
@@ -73,7 +73,8 @@ class SharedModelViewLifecycleIT {
     @Test
     @Order(3)
     void theUnderlyingModelRemainsUsableAfterEarlierInvocations() {
-        assertThat(model().chat(ask("Say the word 'still'.")).aiMessage().text()).isNotBlank();
+        assertThat(model().chat(ask("Say the word 'still'.")).aiMessage().text())
+                .isNotBlank();
     }
 
     /**
@@ -85,7 +86,7 @@ class SharedModelViewLifecycleIT {
     void suiteCleanupClosesItOnceAndUseAfterwardsFails() {
         GPULlama3ChatModel closing = model();
         closing.close();
-        closing.close();        // idempotent: a second close is not an error
+        closing.close(); // idempotent: a second close is not an error
 
         assertThatThrownBy(() -> closing.chat(ask("anything")))
                 .as("use after close must fail; close() means what it says")

@@ -33,8 +33,7 @@ import java.util.List;
  */
 final class SharedModelView {
 
-    private SharedModelView() {
-    }
+    private SharedModelView() {}
 
     /** A view of a chat model the test class owns and will close itself. */
     static ChatModel of(ChatModel delegate) {
@@ -71,8 +70,7 @@ final class SharedModelView {
      *
      * @param inFlight incremented before the call and decremented when it returns, or {@code null}
      */
-    static StreamingChatModel of(StreamingChatModel delegate,
-            java.util.concurrent.atomic.AtomicInteger inFlight) {
+    static StreamingChatModel of(StreamingChatModel delegate, java.util.concurrent.atomic.AtomicInteger inFlight) {
         return new StreamingChatModel() {
             @Override
             public void chat(ChatRequest chatRequest, StreamingChatResponseHandler handler) {

@@ -125,8 +125,7 @@ public class GPULlama3ResponseParser {
      * Creates a new streaming parser for real-time thinking content separation.
      *
      * @param handler the streaming response handler
-     * @param model the GPULlama3 model instance for token decoding
-     * @return a new StreamingThinkingParser instance
+     * @return a new streaming parser
      */
     public static StreamingParser createStreamingParser(StreamingChatResponseHandler handler) {
         return new StreamingParser(handler);
